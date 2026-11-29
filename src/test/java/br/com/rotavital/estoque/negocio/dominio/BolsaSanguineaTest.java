@@ -130,6 +130,26 @@ class BolsaSanguineaTest {
         assertEquals(StatusBolsa.DISPONIVEL, b.status());
     }
 
+        // Glossário, termo 9: "Uso Prioritário" = alerta de bolsa com 5 dias ou menos para vencer.
+
+    @Test
+    void usoPrioritario_bolsaDisponivelComCincoDiasOuMenosParaVencer() {
+        assertTrue(bolsa("O-", HOJE.plusDays(5), StatusBolsa.DISPONIVEL).emUsoPrioritario(HOJE));
+        assertTrue(bolsa("O-", HOJE.plusDays(1), StatusBolsa.DISPONIVEL).emUsoPrioritario(HOJE));
+    }
+
+    @Test
+    void usoPrioritario_naoValeComMaisDeCincoDias() {
+        assertFalse(bolsa("O-", HOJE.plusDays(6), StatusBolsa.DISPONIVEL).emUsoPrioritario(HOJE));
+    }
+
+    @Test
+    void usoPrioritario_naoValeParaBolsaVencidaOuForaDoEstoque() {
+        assertFalse(bolsa("O-", HOJE, StatusBolsa.DISPONIVEL).emUsoPrioritario(HOJE));
+        assertFalse(bolsa("O-", HOJE.plusDays(3), StatusBolsa.RESERVADA).emUsoPrioritario(HOJE));
+        assertFalse(bolsa("O-", HOJE.plusDays(3), StatusBolsa.DESCARTADA).emUsoPrioritario(HOJE));
+    }
+    
     @Test
     void objetosDeValorRecusamDadosInvalidos() {
         assertThrows(IllegalArgumentException.class, () -> new CodigoBolsa("123"));
