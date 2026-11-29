@@ -11,6 +11,9 @@ import java.util.Objects;
  */
 public record DataValidade(LocalDate data) {
 
+    /** Glossário, termo 9: alerta de Uso Prioritário com 5 dias ou menos para vencer (HU07). */
+    public static final int DIAS_USO_PRIORITARIO = 5;
+
     public DataValidade {
         Objects.requireNonNull(data, "A data de validade é obrigatória");
     }
@@ -22,5 +25,10 @@ public record DataValidade(LocalDate data) {
 
     public long diasRestantes(LocalDate hoje) {
         return ChronoUnit.DAYS.between(hoje, data);
+    }
+
+    /** Ainda válida, mas vence em até DIAS_USO_PRIORITARIO dias. */
+    public boolean exigeUsoPrioritario(LocalDate hoje) {
+        return !vencidaEm(hoje) && diasRestantes(hoje) <= DIAS_USO_PRIORITARIO;
     }
 }

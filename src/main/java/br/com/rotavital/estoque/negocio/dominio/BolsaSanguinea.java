@@ -111,10 +111,10 @@ public final class BolsaSanguinea {
     }
 
     /** Uso Prioritário (glossário): bolsa disponível com 5 dias ou menos para vencer. */
-    public boolean emUsoPrioritario(LocalDate hoje) {
-        return status == StatusBolsa.DISPONIVEL && !validade.vencidaEm(hoje) && validade.diasRestantes(hoje) <= 5;
-    }
     
+    public boolean emUsoPrioritario(LocalDate hoje) {
+        return status == StatusBolsa.DISPONIVEL && validade.exigeUsoPrioritario(hoje);
+    }
     /** Consulta sem efeito colateral, usada pela sugestão FEFO. */
     public boolean podeSerReservadaPara(TipoSanguineo receptor, LocalDate hoje) {
         return status == StatusBolsa.DISPONIVEL && !validade.vencidaEm(hoje) && tipo.podeDoarPara(receptor);
