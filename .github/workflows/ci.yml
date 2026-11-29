@@ -22,6 +22,13 @@ jobs:
     - name: Rodar Testes Automatizados (TDD)
       run: mvn clean test
 
+    - name: Publicar relatório dos cenários BDD (Cucumber)
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: cucumber-report
+        path: target/cucumber/
+
     - name: Publicar relatório de cobertura (JaCoCo)
       if: always()
       uses: actions/upload-artifact@v4
