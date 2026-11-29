@@ -1,25 +1,36 @@
 name: Pipeline RotaVital
 
+# Esteira da Parte 3 (PI3-100):
+#   1. build-and-test: testes de unidade, cenários BDD (Cucumber), integração e arquitetura a cada push (qualquer branch) e PR.
+#   2. deploy:        só roda se o job de testes passar (needs) e só na master. Dispara o Render pelo Deploy Hook,
+#                     guardado no secret RENDER_DEPLOY_HOOK_URL, com o commit exato que foi testado.
+#   3. smoke-test:    espera a versão nova entrar no ar e confere /actuator/health e um endpoint do Estoque.
+# Teste vermelho = deploy não acontece. No Render, o Auto-Deploy fica desligado: a esteira é o único caminho.
+
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "**" ]          # testes a cada push, em qualquer branch (o deploy continua só na master)
   pull_request:
     branches: [ "main", "master" ]
 
+env:
+  URL_PRODUCAO: https://hemostart-rotavital-api.onrender.com
+
 jobs:
   build-and-test:
+    name: Testes (unidade, BDD, integração e arquitetura)
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Configurar JDK 17
       uses: actions/setup-java@v4
       with:
         java-version: '17'
         distribution: 'temurin'
         cache: maven
-        
-    - name: Rodar Testes Automatizados (TDD)
+
+    - name: Rodar testes automatizados (TDD + BDD)
       run: mvn clean test
 
     - name: Publicar relatório dos cenários BDD (Cucumber)
@@ -35,6 +46,68 @@ jobs:
       with:
         name: jacoco-report
         path: target/site/jacoco/
-      
-    - name: Build da Imagem Docker
+
+    - name: Build da imagem Docker
       run: docker build . -t rotavital-api
+
+  deploy:
+    name: Deploy no Render
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    concurrency: producao
+    steps:
+    - name: Disparar o deploy do commit testado
+      env:
+        RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      run: |
+        if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+          echo "::error::Secret RENDER_DEPLOY_HOOK_URL não configurado no GitHub"
+          exit 1
+        fi
+        status=$(curl -s -o resposta.json -w '%{http_code}' -X POST "${RENDER_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}" || true)
+        echo "Render respondeu HTTP $status"
+        cat resposta.json 2>/dev/null || true
+        echo
+        if [ "$status" != "200" ] && [ "$status" != "202" ]; then
+          echo "::error::O Render não aceitou o deploy (HTTP $status)"
+          exit 1
+        fi
+
+  smoke-test:
+    name: Teste de fumaça em produção
+    needs: deploy
+    runs-on: ubuntu-latest
+    concurrency: producao
+    timeout-minutes: 25
+    steps:
+    - name: Esperar a versão nova entrar no ar
+      run: |
+        # O Render informa o commit em execução por /actuator/info (info.app.commit = RENDER_GIT_COMMIT).
+        for tentativa in $(seq 1 60); do
+          commit=$(curl -s --max-time 60 "$URL_PRODUCAO/actuator/info" | jq -r '.app.commit // empty' 2>/dev/null || true)
+          echo "Tentativa $tentativa: commit no ar = ${commit:-indisponível} (esperado ${GITHUB_SHA})"
+          if [ "$commit" = "$GITHUB_SHA" ]; then
+            exit 0
+          fi
+          sleep 20
+        done
+        echo "::error::A versão ${GITHUB_SHA} não entrou no ar em 20 minutos"
+        exit 1
+
+    - name: /actuator/health responde 200 e UP
+      run: |
+        codigo=$(curl -s -o health.json -w '%{http_code}' --max-time 60 "$URL_PRODUCAO/actuator/health" || true)
+        echo "HTTP $codigo"
+        cat health.json 2>/dev/null || true
+        echo
+        [ "$codigo" = "200" ] && grep -q '"UP"' health.json
+
+    - name: Endpoint do Estoque responde
+      run: |
+        # 200 com a bolsa sugerida, ou 204 se não houver bolsa disponível; qualquer outro código derruba o job.
+        codigo=$(curl -s -o fefo.json -w '%{http_code}' --max-time 60 "$URL_PRODUCAO/api/v1/estoque/sugestao-fefo?tipoReceptor=AB%2B" || true)
+        echo "HTTP $codigo"
+        cat fefo.json 2>/dev/null || true
+        echo
+        [ "$codigo" = "200" ] || [ "$codigo" = "204" ]

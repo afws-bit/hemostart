@@ -9,7 +9,8 @@ import br.com.rotavital.estoque.negocio.dominio.TipoSanguineo;
 import br.com.rotavital.model.BolsaSangue;
 import br.com.rotavital.model.Requisicao;
 import br.com.rotavital.repository.BolsaSangueRepository;
-import br.com.rotavital.repository.RequisicaoRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -20,16 +21,22 @@ import java.util.Optional;
  * usando o Spring Data JPA. Traduz entre o agregado BolsaSanguinea (domínio puro)
  * e a entidade JPA BolsaSangue, que passa a ser o modelo de persistência da
  * tabela bolsa_sangue. A tabela e os dados de produção não mudam.
+ *
+ * Este adaptador só lê e grava a tabela do Estoque (bolsa_sangue). A coluna
+ * requisicao_id, herdada do monolito, é preenchida com uma referência
+ * (EntityManager.getReference), sem consultar a tabela da Requisição; quem
+ * confirma que a requisição existe é a interface pública do contexto Requisição.
  */
 @Component
 public class BolsaRepositoryJpa implements BolsaRepository {
 
     private final BolsaSangueRepository jpa;
-    private final RequisicaoRepository requisicoes;
 
-    public BolsaRepositoryJpa(BolsaSangueRepository jpa, RequisicaoRepository requisicoes) {
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    public BolsaRepositoryJpa(BolsaSangueRepository jpa) {
         this.jpa = jpa;
-        this.requisicoes = requisicoes;
     }
 
     @Override
@@ -50,8 +57,7 @@ public class BolsaRepositoryJpa implements BolsaRepository {
         BolsaSangue entidade = jpa.findById(bolsa.codigo().valor())
                 .orElseThrow(() -> new IllegalStateException("Bolsa " + bolsa.codigo() + " não existe no banco"));
         Requisicao requisicao = bolsa.requisicaoId()
-                .map(id -> requisicoes.findById(id)
-                        .orElseThrow(() -> new IllegalStateException("Requisição " + id + " não existe no banco")))
+                .map(id -> entityManager.getReference(Requisicao.class, id))
                 .orElse(null);
         entidade.setStatus(statusParaPersistencia(bolsa.status()));
         entidade.vincularRequisicao(requisicao);

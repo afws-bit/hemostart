@@ -77,11 +77,19 @@ Os testes de integração usam H2 em memória e sempre leem e gravam no banco:
 | `AedAlgoritmosTest` | algoritmos da AED |
 | `MonitoramentoRedeTest`, `monitoramento.MonitorRedeTest`, `PainelRedeTest` | painel de monitoramento de rede (RSD) |
 | `ObservabilidadeTest` | Actuator/Prometheus com tag `application`, métricas de negócio, spans de serviço e repositório |
+| `estoque.negocio.dominio.BolsaSanguineaTest`, `TipoSanguineoTest` | Invariantes do agregado do Estoque e regra ABO/Rh (U2 Parte 3) |
+| `estoque.negocio.aplicacao.ReservarBolsaTest` | Casos de uso `ReservarBolsa` e `SugerirBolsaFefo` (U2 Parte 3) |
+| `estoque.bdd.RegistrarBolsaCucumberTest` | Os 4 cenários de `registrar_bolsa.feature`, executados com Cucumber (U2 Parte 3) |
+| `estoque.apresentacao.ReservaBolsaApiTest` | API do Estoque ponta a ponta: controller → caso de uso → JPA → banco (U2 Parte 3) |
+| `estoque.ArquiteturaEstoqueTest` | Regra de dependência das camadas, com ArchUnit (U2 Parte 3) |
 
 ## 🧱 Arquitetura e Orientação a Objetos
 
+> **Arquitetura por contexto e por camada (DDD, U2 Parte 3):** veja a seção [Arquitetura](#arquitetura). A árvore abaixo é a organização da Parte 1, que continua para as funcionalidades ainda não migradas.
+
 ```
 br.com.rotavital
+├── estoque      Contexto Estoque em camadas (U2 Parte 3): apresentacao / negocio (aplicacao, dominio) / dados
 ├── model        Entidades JPA (Doador, Hospital, BolsaSangue, Requisicao, Agendamento, TriagemClinica,
 │                HistoricoOperacao, Configuracao)
 │                + enums de domínio (TipoSanguineo, Componente, StatusBolsa, StatusRequisicao, TipoOperacao)
@@ -138,6 +146,8 @@ Implementa o contrato de API definido pela equipe no documento de Projetos 3 / R
 | POST | `/api/v1/solicitacoes/{id}/aprovacao` | 200, 404, 409 |
 | POST | `/api/v1/solicitacoes/{id}/recusa` | 200, 400, 404, 409 |
 | POST | `/api/v1/distribuicoes` | 201, 400, 404, 409 |
+| POST | `/api/v1/estoque/bolsas/{codigo}/reserva` | 200, 400, 404, 409 (U2 Parte 3) |
+| GET | `/api/v1/estoque/sugestao-fefo?tipoReceptor=A%2B` | 200, 204, 400 (U2 Parte 3) |
 | GET | `/api/v1/relatorios/doacoes?inicio=&fim=&tipoSanguineo=&hospitalId=` | 200, 400 |
 | GET | `/api/v1/relatorios/distribuicoes?inicio=&fim=&tipoSanguineo=&hospitalId=` | 200, 400 |
 
@@ -152,7 +162,7 @@ Implementa o contrato de API definido pela equipe no documento de Projetos 3 / R
 | João Lucas Mendes dos Santos | jlms@cesar.school |
 | Kelly Priscilla de Siqueira Melo | kpsm@cesar.school |
 | Mateus Henrique Diniz Silva | mhds@cesar.school |
-
+| Gabriela Bayo de Barros Russell | gbbr@cesar.school | 
 ### Membros anteriores / novos
 
 | Nome completo | E-mail CESAR School | Entrada | Saída |
@@ -544,7 +554,7 @@ O histórico de commits comprova o TDD.
 
 - **Provedor de Deploy:** Utilizamos o **Render** (plano Free) pela integração nativa com Docker e GitHub.
 - **Pipeline e Fluxo de Branch (GitHub Flow):** A branch `master` é protegida. O fluxo é: `feature/*` -> Pull Request -> Pipeline (E2) roda -> Se verde, faz merge na `master` -> Render detecta e faz o deploy.
-- **Deploy Automático (ativo):** O Render está configurado para a branch `master` usando o `Dockerfile`, com Auto-Deploy "On Commit". A cada merge, o build e o deploy ocorrem sozinhos (validado com o commit `chore: teste auto-deploy`).
+- **Deploy Automático:** Na Parte 1, o Render usava Auto-Deploy "On Commit" na branch `master` (validado com o commit `chore: teste auto-deploy`). **Desde a Parte 3, o deploy é um job da própria esteira:** só roda se os testes passarem (`needs`), e o Auto-Deploy do Render fica desligado. Detalhes na seção [U2 · Parte 3, Esteira e deploy](#esteira-e-deploy-seção-d).
 - **Segredos (Secrets):** As credenciais do PostgreSQL não estão no código. Elas foram cadastradas no painel de *Environment Variables* do Render.
 - **Rollback:** Caso um deploy dê problema, o rollback é feito via `git revert` (disparando novo deploy automatizado) ou em 1 clique no histórico de deploys do próprio painel do Render.
 
@@ -654,7 +664,7 @@ Detalhes em [`docs/arquitetura/modelo-tatico.md`](docs/arquitetura/modelo-tatico
 
 ### Cenário Gherkin
 
-O cenário (Dado/Quando/Então) que será executado na Parte 3 está em [`src/test/resources/features/registrar_bolsa.feature`](src/test/resources/features/registrar_bolsa.feature).
+O cenário (Dado/Quando/Então), executado com Cucumber desde a Parte 3, está em [`src/test/resources/features/registrar_bolsa.feature`](src/test/resources/features/registrar_bolsa.feature).
 
 ---
 
@@ -840,6 +850,167 @@ Observação: O PostgreSQL gratuito rotavital-db expira em 29/11/2026. Os dados 
 
 ---
 
+# 🛠️ U2 · Parte 3: Materialização do plano (DDD em código)
+
+A Parte 3 transforma o plano da Parte 2 em código e atualiza o deploy. O recorte é o contexto **Estoque** (core), com a história âncora **reservar bolsa compatível**, e a fronteira com o contexto **Requisição**. A migração é incremental: o código novo convive com o da Parte 1, usa as mesmas tabelas e não exige migração de dados em produção.
+
+**URL de produção:** <https://hemostart-rotavital-api.onrender.com>
+
+## Arquitetura
+
+Documentação do plano (glossário, mapa de contextos, modelo tático, ADRs e cenários): [`docs/arquitetura/`](docs/arquitetura).
+
+### Contextos no código
+
+| Contexto | Pacote | Situação na Parte 3 |
+|---|---|---|
+| **Estoque** (core) | [`br.com.rotavital.estoque`](src/main/java/br/com/rotavital/estoque) | Implementado nas três camadas. Contém o agregado `BolsaSanguinea`. |
+| **Requisição** | [`br.com.rotavital.requisicao`](src/main/java/br/com/rotavital/requisicao) | Interface pública `ConsultarRequisicao` (negócio) e sua implementação `ConsultarRequisicaoJpa` (dados). As telas, a API e a fila de pedidos continuam no código da Parte 1 até serem migradas. |
+| **Expedição** | não criado | Fora do recorte: o MVP não tem despacho logístico separado; a distribuição (HU06) continua no fluxo da Parte 1. |
+| **Telemetria** | não criado | Fora do recorte: o MVP não recebe leituras de temperatura. |
+
+### Camadas dentro do contexto Estoque
+
+```
+br.com.rotavital
+├── estoque
+│   ├── EstoqueConfiguracao              monta os casos de uso (único ponto com Spring no contexto)
+│   ├── apresentacao                     HTTP: ReservaBolsaController, ReservaRequest, BolsaView, EstoqueApiErros
+│   ├── negocio
+│   │   ├── aplicacao                    casos de uso: ReservarBolsa, SugerirBolsaFefo; porta ConsultaRequisicoes
+│   │   └── dominio                      agregado BolsaSanguinea; objetos de valor TipoSanguineo, DataValidade,
+│   │                                    CodigoBolsa, StatusBolsa; porta BolsaRepository; ReservaRecusadaException
+│   └── dados                            BolsaRepositoryJpa (implementa BolsaRepository), RequisicaoAcl (ACL)
+└── requisicao
+    ├── negocio/aplicacao                ConsultarRequisicao (interface pública do contexto)
+    └── dados                            ConsultarRequisicaoJpa (único código que lê a tabela requisicao)
+```
+
+| Camada | O que fica nela | Depende de |
+|---|---|---|
+| Apresentação | Controller REST, DTOs de entrada e saída, tradução de exceções para HTTP | Negócio |
+| Negócio: aplicação | Casos de uso e portas (interfaces) para o que vem de fora | Domínio |
+| Negócio: domínio | Agregado, objetos de valor, regras e a porta do repositório | Nada além do Java |
+| Dados | Implementação das portas com Spring Data JPA | Negócio (implementa as portas) |
+
+### Onde está o agregado
+
+[`estoque/negocio/dominio/BolsaSanguinea.java`](src/main/java/br/com/rotavital/estoque/negocio/dominio/BolsaSanguinea.java). A raiz é o único ponto de alteração: não há setters, e o status só muda por `reservar`, `liberarReserva`, `distribuir` e `descartar`, que rejeitam operações contra as invariantes do [modelo tático](docs/arquitetura/modelo-tatico.md).
+
+### Comunicação entre contextos
+
+- O Estoque pergunta à Requisição se um pedido existe pela **interface pública** `ConsultarRequisicao`, por meio da camada anticorrupção `RequisicaoAcl`, como no mapa de contextos (Requisição → Estoque, ACL).
+- O Estoque **não acessa a tabela nem o repositório da Requisição**. Só `requisicao.dados` lê a tabela `requisicao`.
+- A tabela `bolsa_sangue`, herdada da Parte 1, tem a coluna `requisicao_id`. O adaptador do Estoque grava essa coluna da própria tabela com uma referência (`EntityManager.getReference`), sem consultar a tabela da Requisição.
+- O teste `ArquiteturaEstoqueTest` quebra o build se o Estoque depender de `requisicao.dados` ou do `RequisicaoRepository`.
+
+### Diferenças em relação ao plano da Parte 2
+
+| Plano (Parte 2) | Implementado (Parte 3) | Por quê |
+|---|---|---|
+| Quatro contextos com as três camadas | Estoque completo; Requisição com a interface pública e os dados | Prazo da Parte 3: priorizamos o core e a fronteira que ele usa. Expedição e Telemetria não têm código no MVP. |
+| `BolsaEntity` nova em `estoque/dados` | A entidade JPA `BolsaSangue` existente virou o modelo de persistência | Mesma tabela `bolsa_sangue`, sem migração de dados em produção. |
+| Pacotes técnicos (`controller`, `service`, `model`, `repository`) removidos | Continuam para as funcionalidades ainda não migradas | Migração incremental, um contexto por vez. |
+
+## Modelo de domínio
+
+| Antes (Parte 1) | Depois (Parte 3) |
+|---|---|
+| `BolsaSangue.reservarPara(req)` só conferia se a bolsa estava Disponível; validade e compatibilidade ficavam fora da entidade. | `BolsaSanguinea.reservar(receptor, requisicaoId, hoje)` protege as invariantes 1 a 3 e informa o motivo da recusa. |
+| Tipo sanguíneo e status como `String` ou enum do pacote `model`. | Objetos de valor imutáveis, com validação no construtor: `TipoSanguineo`, `DataValidade`, `CodigoBolsa`, `StatusBolsa`. |
+| `setStatus` público: qualquer classe podia mudar o estado. | Sem setters: só os métodos de negócio da raiz mudam o status (invariante 4). |
+| Entidade de domínio anotada com JPA. | Domínio em Java puro. |
+
+**Linguagem ubíqua no código** (termos do [glossário](docs/arquitetura/glossario.md)):
+
+| Termo | Onde aparece |
+|---|---|
+| Bolsa (Estoque) | `BolsaSanguinea`, `CodigoBolsa`, `BolsaRepository` |
+| Validade | `DataValidade`, `vencidaEm(hoje)` |
+| Compatibilidade ABO/Rh | `TipoSanguineo.podeDoarPara(receptor)` |
+| Reserva | `reservar(...)`, `liberarReserva()`, `ReservarBolsa`, `ReservaRecusadaException` |
+| FEFO | `SugerirBolsaFefo` |
+| Uso Prioritário | `emUsoPrioritario(hoje)`, `DataValidade.DIAS_USO_PRIORITARIO` |
+| Descarte | `descartar(responsavel)` |
+| Requisição | `ConsultarRequisicao`, `requisicaoId` |
+
+## Testes: como rodar, BDD e TDD
+
+```bash
+mvn clean test                                        # todos os testes, com relatórios
+mvn test -Dtest=RegistrarBolsaCucumberTest            # só os cenários BDD
+mvn test -Dtest='BolsaSanguineaTest,TipoSanguineoTest' # só o domínio, sem Spring e sem banco
+```
+
+| Nível | Classe | O que prova |
+|---|---|---|
+| Unidade (domínio) | `BolsaSanguineaTest` | Uma prova por invariante, Uso Prioritário, liberação de reserva, distribuição e descarte. Sem Spring e sem banco. |
+| Unidade (domínio) | `TipoSanguineoTest` | A regra ABO/Rh do domínio confere com a matriz 8×8 da AED nos 64 pares. |
+| Unidade (aplicação) | `ReservarBolsaTest` | Casos de uso e FEFO com repositório em memória e relógio fixo. |
+| Aceitação (BDD) | `RegistrarBolsaCucumberTest` | Executa os 4 cenários de [`registrar_bolsa.feature`](src/test/resources/features/registrar_bolsa.feature) com Cucumber. |
+| Integração | `ReservaBolsaApiTest` | Controller → caso de uso → agregado → JPA → H2, com os códigos HTTP 200, 400, 404 e 409. |
+| Arquitetura | `ArquiteturaEstoqueTest` | Regra de dependência das camadas e nenhum acesso do Estoque aos dados da Requisição. |
+
+Em 29/11/2026, antes do ciclo TDD do Uso Prioritário: **140 testes, 0 falhas** (eram 103 antes da Parte 3). Relatórios: `target/cucumber/registrar_bolsa.html` e `target/site/jacoco/index.html`; no CI, artefatos `cucumber-report` e `jacoco-report`.
+
+**Ciclo vermelho → verde → refatoração (TDD)**, na história do Uso Prioritário (glossário, termo 9):
+
+| Etapa | Commit | O que aconteceu |
+|---|---|---|
+| Vermelho | `[hash]` `test: Uso Prioritario da bolsa (vermelho)` | Três testes de `emUsoPrioritario` escritos antes do código; o CI falha. |
+| Verde | `[hash]` `feat: BolsaSanguinea.emUsoPrioritario (verde)` | Implementação mínima na raiz do agregado; o CI volta a passar. |
+| Refatoração | `[hash]` `refactor: regra de prazo em DataValidade` | A regra de prazo foi para o objeto de valor, com a constante `DIAS_USO_PRIORITARIO`; os testes continuam verdes. |
+
+## API do contexto Estoque
+
+```bash
+# Reservar a bolsa BS-00001 para uma requisição (tipo do receptor A+)
+curl -X POST http://localhost:8080/api/v1/estoque/bolsas/BS-00001/reserva \
+  -H "Content-Type: application/json" \
+  -d '{"tipoReceptor":"A+","requisicaoId":"<id da requisição>"}'
+
+# Sugerir a bolsa compatível que vence primeiro (o "+" vai codificado como %2B na URL)
+curl "http://localhost:8080/api/v1/estoque/sugestao-fefo?tipoReceptor=A%2B"
+```
+
+| Situação | Resposta |
+|---|---|
+| Reserva feita | `200` com a bolsa (`"status": "Reservada"`) |
+| Bolsa não disponível, vencida ou incompatível | `409`, com o motivo em `detalhes` |
+| Bolsa ou requisição inexistente | `404` |
+| Código ou tipo sanguíneo inválido | `400` |
+
+## Esteira e deploy (seção D)
+
+A versão refatorada vai para o ar pela mesma esteira da Parte 1 (commit → produção), agora com os testes como portão do deploy. São três jobs em [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| Job | Quando roda | O que faz |
+|---|---|---|
+| `build-and-test` | Todo push, em qualquer branch, e todo Pull Request | `mvn clean test`: unidade, os 4 cenários BDD do `registrar_bolsa.feature`, integração e ArchUnit. Publica `cucumber-report` e `jacoco-report` e valida o `Dockerfile`. |
+| `deploy` | Só push na `master`, e só se `build-and-test` passar (`needs: build-and-test`) | Chama o Deploy Hook do Render com o commit testado (`&ref=<sha>`). O hook fica no secret `RENDER_DEPLOY_HOOK_URL` do GitHub, fora do código. |
+| `smoke-test` | Depois do `deploy` (`needs: deploy`) | Espera o Render rodar o commit novo (confere `/actuator/info`), depois exige `200` e `UP` em `/actuator/health` e `200` ou `204` em `/api/v1/estoque/sugestao-fefo`. Se falhar, o job falha. |
+
+**Teste vermelho impede o deploy:** se `build-and-test` falhar, o GitHub não executa `deploy` nem `smoke-test`. No Render, o **Auto-Deploy está desligado (Off)**: a esteira é o único caminho até a produção, e não há deploy manual pelo painel.
+
+**Banco:** mesmo PostgreSQL (`rotavital-db-2`) e mesma tabela `bolsa_sangue`. O contexto novo não exige migração de dados.
+
+## Decisões tomadas
+
+- **Bolsa vencida no dia da validade:** o domínio considera a bolsa vencida a partir do dia da validade, a mesma regra que o `ValidadeScheduler` já usava. Assim o agregado e a rotina diária não discordam no último dia.
+- **Transação na borda:** o `@Transactional` fica no controller, para os casos de uso continuarem sem anotação de framework.
+- **Deploy pelo hook, com o secret no GitHub:** na Parte 1 evitamos o Deploy Hook por ser uma URL secreta. Na Parte 3 ele virou o único gatilho do deploy, guardado como secret do GitHub (nunca no código), porque só assim o deploy depende do job de testes (`needs`).
+- **Commit no `/actuator/info`:** o Render preenche `RENDER_GIT_COMMIT`; a aplicação mostra esse valor em `/actuator/info`, e o teste de fumaça só segue quando o commit no ar é o mesmo que foi testado.
+- **ACL com a Requisição:** o Estoque só pergunta se a requisição existe (`ConsultaRequisicoes`); ele não importa o modelo do contexto Requisição.
+- **Regra ABO/Rh no domínio:** o objeto de valor `TipoSanguineo` tem a própria regra, e um teste garante que ela dá o mesmo resultado que a matriz da AED.
+
+## Próximos passos
+
+1. Passar o resto do Estoque legado (`EstoqueService`, coleta e descarte) para o contexto novo e tirar os setters da entidade JPA.
+2. Repetir a estrutura em Requisição, Expedição e Telemetria, um contexto por vez.
+3. Publicar os eventos de domínio (`BolsaReservada`, `ReservaLiberada`) quando houver mensageria.
+
+---
+
 ## 🤖 Uso de Inteligência Artificial
 
 Categoria **Condicionado** (PO-CESAR-021). Ferramentas usadas, finalidade e validação:
@@ -848,5 +1019,7 @@ Categoria **Condicionado** (PO-CESAR-021). Ferramentas usadas, finalidade e vali
 |---|---|---|
 | **DeepSeek (Chat)** | Estruturação inicial do `Dockerfile` e do `compose.yaml`; boilerplate dos testes JUnit e do YAML do GitHub Actions; formatação em Markdown. | Código executado localmente e revisado pela equipe antes do commit. |
 | **Claude (Anthropic)** | Revisão da Parte 2 contra o enunciado; rascunho do glossário, do modelo tático, dos ADRs e da estrutura da planilha de orçamento (fórmulas da Lei de Little). | Conteúdo conferido pelo squad contra o enunciado; fórmulas e somas conferidas manualmente. |
+| **Claude (Anthropic)** — Parte 3 | Rascunho do contexto Estoque em camadas (agregado, casos de uso, adaptadores), dos testes de unidade, dos passos do Cucumber, do teste de arquitetura, da esteira com deploy e teste de fumaça e da seção Parte 3 deste README. | Código revisado pelo squad e validado com `mvn clean test` local (140 testes, 0 falhas, em 29/11/2026) e pelo pipeline do GitHub Actions antes do merge. |
+| **Claude (Anthropic)** — RSD | Redação da análise e da conclusão do benchmarking (seções 7 e 8 de `docs/rsd/benchmarking.md`), montagem do relatório PDF de observabilidade a partir dos prints da equipe, apoio para rodar a stack de observabilidade no Mac e roteiro e slides da apresentação. | Os números vêm só das medições reais (`relatorio.md` gerado pelo script em 27/11/2026 e prints do ambiente em execução); textos e contas conferidos pela equipe; ambiente validado pelo verificador (16 de 17 itens, com o item E1 explicado no relatório). |
 
 **Preços:** nenhum preço veio de sugestão de IA. Todos foram lidos pela equipe na página oficial do Render ([render.com/pricing](https://render.com/pricing#compute)) em 18/11/2026, e as capturas de tela estão em [`docs/arquitetura/imgs/`](docs/arquitetura/imgs). Os valores de carga das premissas são estimativas da equipe. Foram usados apenas os dados sintéticos do Rota Vital.
