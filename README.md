@@ -314,6 +314,7 @@ Implementa o contrato de API definido pela equipe no documento de Projetos 3 / R
 
 **Unidade 2 — Projeto de observabilidade (Actuator, Prometheus, Grafana, Loki e Tempo)** → [`observabilidade/`](observabilidade/README.md)
 
+- Relatório de observabilidade: [observabilidade/docs/relatorio.md](observabilidade/docs/relatorio.md)
 - Um comando sobe tudo: `cd observabilidade && cp .env.example .env && docker compose up -d --build`
 - Aplicação instrumentada com Actuator (`/actuator/prometheus` na porta interna 8081, tag `application=hemostart`), traces no Tempo com spans controller → serviço → banco, logs no Loki com `traceId`
 - Prometheus com 8 alvos (app, Node Exporter, cAdvisor, postgres_exporter, Loki, Tempo, Alloy, Prometheus), 2 dashboards versionados, 8 métricas de negócio
