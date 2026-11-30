@@ -787,7 +787,7 @@ Detalhes em [`docs/arquitetura/cenarios-orcamento.md`](docs/arquitetura/cenarios
 | Capacidade por instância (plano `1c-2g`) | 20 simultâneas | 20 simultâneas | 20 simultâneas |
 | Utilização-alvo | 50% | 50% | 50% |
 
-> Os números de carga são estimativas da equipe. *[Acrescentar aqui, em uma frase, de onde vieram: tamanho do hemocentro, número de hospitais atendidos, horário de pico etc.]*
+> Os números de carga são estimativas da equipe.
 
 ### Lei de Little (L = λ × W)
 
@@ -951,15 +951,15 @@ mvn test -Dtest='BolsaSanguineaTest,TipoSanguineoTest' # só o domínio, sem Spr
 | Integração | `ReservaBolsaApiTest` | Controller → caso de uso → agregado → JPA → H2, com os códigos HTTP 200, 400, 404 e 409. |
 | Arquitetura | `ArquiteturaEstoqueTest` | Regra de dependência das camadas e nenhum acesso do Estoque aos dados da Requisição. |
 
-Em 29/11/2026, antes do ciclo TDD do Uso Prioritário: **140 testes, 0 falhas** (eram 103 antes da Parte 3). Relatórios: `target/cucumber/registrar_bolsa.html` e `target/site/jacoco/index.html`; no CI, artefatos `cucumber-report` e `jacoco-report`.
+Em 29/11/2026, antes do ciclo TDD do Uso Prioritário: **144 testes, 0 falhas** (eram 103 antes da Parte 3). Relatórios: `target/cucumber/registrar_bolsa.html` e `target/site/jacoco/index.html`; no CI, artefatos `cucumber-report` e `jacoco-report`.
 
 **Ciclo vermelho → verde → refatoração (TDD)**, na história do Uso Prioritário (glossário, termo 9):
 
 | Etapa | Commit | O que aconteceu |
 |---|---|---|
-| Vermelho | `[hash]` `test: Uso Prioritario da bolsa (vermelho)` | Três testes de `emUsoPrioritario` escritos antes do código; o CI falha. |
-| Verde | `[hash]` `feat: BolsaSanguinea.emUsoPrioritario (verde)` | Implementação mínima na raiz do agregado; o CI volta a passar. |
-| Refatoração | `[hash]` `refactor: regra de prazo em DataValidade` | A regra de prazo foi para o objeto de valor, com a constante `DIAS_USO_PRIORITARIO`; os testes continuam verdes. |
+| Vermelho | [`c05d247`](https://github.com/afws-bit/hemostart/commit/c05d247) `test: Uso Prioritario da bolsa (vermelho)` | Três testes de `emUsoPrioritario` escritos antes do código; o CI falha (run #88). |
+| Verde | [`47a1a39`](https://github.com/afws-bit/hemostart/commit/47a1a39) `feat: BolsaSanguinea.emUsoPrioritario (verde)` | Implementação mínima na raiz do agregado; o CI volta a passar (run #89). |
+| Refatoração | [`90bff59`](https://github.com/afws-bit/hemostart/commit/90bff59) `refactor: regra de prazo do Uso Prioritario em DataValidade` | A regra de prazo foi para o objeto de valor, com a constante `DIAS_USO_PRIORITARIO`; os testes continuam verdes (run #90). |
 
 ## API do contexto Estoque
 
