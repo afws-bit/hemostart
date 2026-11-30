@@ -185,6 +185,9 @@ public class BolsaSangue {
     public Hospital getHospitalDestino() { return hospitalDestino; }
     public Requisicao getRequisicao() { return requisicao; }
 
+    /** Usado só pelo adaptador de persistência do contexto Estoque (estoque.dados.BolsaRepositoryJpa). */
+    public void vincularRequisicao(Requisicao requisicao) { this.requisicao = requisicao; }
+
     public String getResponsavelDistribuicao() { return responsavelDistribuicao; }
     public String getResponsavelDescarte() { return responsavelDescarte; }
 
