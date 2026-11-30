@@ -951,7 +951,7 @@ mvn test -Dtest='BolsaSanguineaTest,TipoSanguineoTest' # só o domínio, sem Spr
 | Integração | `ReservaBolsaApiTest` | Controller → caso de uso → agregado → JPA → H2, com os códigos HTTP 200, 400, 404 e 409. |
 | Arquitetura | `ArquiteturaEstoqueTest` | Regra de dependência das camadas e nenhum acesso do Estoque aos dados da Requisição. |
 
-Em 29/11/2026, antes do ciclo TDD do Uso Prioritário: **144 testes, 0 falhas** (eram 103 antes da Parte 3). Relatórios: `target/cucumber/registrar_bolsa.html` e `target/site/jacoco/index.html`; no CI, artefatos `cucumber-report` e `jacoco-report`.
+Em 29/11/2026, depois do ciclo TDD do Uso Prioritário: **144 testes, 0 falhas** (eram 103 antes da Parte 3). Relatórios: `target/cucumber/registrar_bolsa.html` e `target/site/jacoco/index.html`; no CI, artefatos `cucumber-report` e `jacoco-report`.
 
 **Ciclo vermelho → verde → refatoração (TDD)**, na história do Uso Prioritário (glossário, termo 9):
 
