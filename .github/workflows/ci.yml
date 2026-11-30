@@ -97,11 +97,17 @@ jobs:
 
     - name: /actuator/health responde 200 e UP
       run: |
-        codigo=$(curl -s -o health.json -w '%{http_code}' --max-time 60 "$URL_PRODUCAO/actuator/health" || true)
-        echo "HTTP $codigo"
-        cat health.json 2>/dev/null || true
-        echo
-        [ "$codigo" = "200" ] && grep -q '"UP"' health.json
+        # Logo após a troca de versão o Spring pode responder 503 (OUT_OF_SERVICE) enquanto termina de iniciar.
+        for tentativa in $(seq 1 18); do
+          codigo=$(curl -s -o health.json -w '%{http_code}' --max-time 60 "$URL_PRODUCAO/actuator/health" || true)
+          echo "Tentativa $tentativa: HTTP $codigo $(cat health.json 2>/dev/null || true)"
+          if [ "$codigo" = "200" ] && grep -q '"UP"' health.json; then
+            exit 0
+          fi
+          sleep 10
+        done
+        echo "::error::/actuator/health não respondeu 200 e UP em 3 minutos"
+        exit 1
 
     - name: Endpoint do Estoque responde
       run: |
