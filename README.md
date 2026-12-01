@@ -857,6 +857,8 @@ A Parte 3 transforma o plano da Parte 2 em código e atualiza o deploy. O recort
 
 **URL de produção:** <https://hemostart-rotavital-api.onrender.com>
 
+**🎥 Screencast da entrega final de Infraestrutura de Software (Parte 3):** https://www.youtube.com/watch?v=3hbyU4AECXg
+
 ## Arquitetura
 
 Documentação do plano (glossário, mapa de contextos, modelo tático, ADRs e cenários): [`docs/arquitetura/`](docs/arquitetura).
